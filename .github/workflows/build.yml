@@ -1,0 +1,43 @@
+name: Build APK Builder
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+
+      - name: Build template app
+        run: gradle :template:assembleRelease
+
+      - name: Embed template and signing key
+        run: |
+          mkdir -p app/src/main/assets
+          cp template/build/outputs/apk/release/template-release-unsigned.apk app/src/main/assets/template.apk
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 36500 -subj "/CN=Hiran"
+          openssl pkcs8 -topk8 -nocrypt -inform PEM -outform DER -in key.pem -out app/src/main/assets/sign_key.pk8
+          openssl x509 -in cert.pem -outform DER -out app/src/main/assets/sign_cert.der
+
+      - name: Build APK Builder
+        run: gradle :app:assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/HiranApkBuilder.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-builder
+          path: out/*.apk
